@@ -7,34 +7,41 @@ import (
 	"github.com/joho/godotenv"
 )
 
+// Config хранит всю конфигурацию приложения, читаемую из .env / переменных окружения.
 type Config struct {
+	// HTTP
 	ServerPort string
 
-	// db
+	// PostgreSQL
 	DBHost     string
 	DBPort     string
 	DBUser     string
 	DBPassword string
 	DBName     string
 
-	// blockchain
-	RPCURL             string
-	ContractAddress    string
-	OperatorPrivateKey string
-	ChainID            int64
+	// Blockchain
+	RPCURL             string // например http://anvil:8545
+	ContractAddress    string // адрес DeviceRegistry
+	OperatorPrivateKey string // приватный ключ оператора для подписи транзакций
+	ChainID            int64  // 31337 для anvil/hardhat по умолчанию
 
+	// JWT
 	JWTSecret string
 }
 
+// Load читает .env файл (если есть) и переменные окружения.
 func Load() (*Config, error) {
+	// Не фатально, если .env отсутствует — в Docker переменные передаются напрямую
 	_ = godotenv.Load()
 
 	cfg := &Config{
 		ServerPort: getEnv("SERVER_PORT", "8080"),
-		DBHost:     getEnv("DB_PORT", "5432"),
-		DBUser:     getEnv("DB_USER", "user"),
-		DBPassword: getEnv("DB_PASSWORD", "password"),
-		DBName:     getEnv("DB_NAME", "device_blockchain"),
+
+		DBHost:     getEnv("DB_HOST", "localhost"),
+		DBPort:     getEnv("DB_PORT", "5432"),
+		DBUser:     getEnv("DB_USER", "imei_user"),
+		DBPassword: getEnv("DB_PASSWORD", "imei_password"),
+		DBName:     getEnv("DB_NAME", "imei_blockchain"),
 
 		RPCURL:             getEnv("RPC_URL", "http://localhost:8545"),
 		ContractAddress:    getEnv("CONTRACT_ADDRESS", ""),
@@ -44,10 +51,10 @@ func Load() (*Config, error) {
 	}
 
 	if cfg.ContractAddress == "" {
-		return nil, fmt.Errorf("CONTRACT_ADDRESS required but not provided!")
+		return nil, fmt.Errorf("CONTRACT_ADDRESS не задан — укажи адрес задеплоенного DeviceRegistry")
 	}
 	if cfg.OperatorPrivateKey == "" {
-		return nil, fmt.Errorf("OPERATOR_PRIVATE_KEY required but not provided!")
+		return nil, fmt.Errorf("OPERATOR_PRIVATE_KEY не задан")
 	}
 
 	return cfg, nil

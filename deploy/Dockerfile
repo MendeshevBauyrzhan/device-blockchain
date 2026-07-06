@@ -2,8 +2,8 @@ FROM ghcr.io/foundry-rs/foundry:latest
 
 WORKDIR /app
 COPY contracts ./contracts
+COPY lib ./lib
+COPY foundry.toml .
 COPY deploy/deploy.sh .
 
-RUN chmod +x deploy.sh
-
-ENTRYPOINT ["./deploy.sh"]
+ENTRYPOINT ["sh", "deploy.sh"]

@@ -177,13 +177,3 @@ curl http://localhost:8080/api/v1/devices/490154203237518/verify
 | `GET` | `/api/v1/devices/:imei/history` | История изменений (блокчейн) |
 | `GET` | `/api/v1/devices/:imei/verify` | Проверка целостности |
 
-
-## Цифровая подпись транзакций
-
-Каждая транзакция подписывается приватным ключом оператора через ECDSA (EIP-155) внутри `blockchain/client.go`:
-
-```go
-auth, err := bind.NewKeyedTransactorWithChainID(c.operatorKey, c.chainID)
-```
-
-Подпись верифицируется нодой Anvil перед включением транзакции в блок.

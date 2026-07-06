@@ -1,79 +1,40 @@
-version: "3.9"
+#!/bin/sh
+set -e
 
-services:
+RPC_URL="http://anvil:8545"
+PRIVATE_KEY="0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"
 
-  anvil:
-    image: ghcr.io/foundry-rs/foundry:latest
-    container_name: imei_anvil
-    entrypoint: ["anvil", "--host", "0.0.0.0"]
-    ports:
-      - "8545:8545"
-    networks:
-      - imei_net
+echo "Жду готовности Anvil..."
+until cast block-number --rpc-url "$RPC_URL" > /dev/null 2>&1; do
+  echo "Anvil ещё не готов, жду..."
+  sleep 2
+done
+echo "Anvil готов."
 
-  deploy-contracts:
-    build:
-      context: .
-      dockerfile: deploy/Dockerfile
-    container_name: imei_deploy
-    depends_on:
-      - anvil
-    volumes:
-      - shared_config:/shared
-    networks:
-      - imei_net
-    # one-shot: контейнер завершается после успешного деплоя
+echo "Деплою DeviceRegistry..."
+DEPLOY_OUTPUT=$(forge create contracts/DeviceRegistry.sol:DeviceRegistry \
+  --rpc-url "$RPC_URL" \
+  --private-key "$PRIVATE_KEY" \
+  --via-ir \
+  --broadcast 2>&1)
 
-  postgres:
-    image: postgres:16-alpine
-    container_name: imei_postgres
-    environment:
-      POSTGRES_USER: imei_user
-      POSTGRES_PASSWORD: imei_password
-      POSTGRES_DB: imei_blockchain
-    ports:
-      - "5432:5432"
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-      - ./backend/migrations:/docker-entrypoint-initdb.d
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U imei_user"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
-    networks:
-      - imei_net
+echo "$DEPLOY_OUTPUT"
 
-  backend:
-    build:
-      context: ./backend
-    container_name: imei_backend
-    depends_on:
-      postgres:
-        condition: service_healthy
-      deploy-contracts:
-        condition: service_completed_successfully
-    volumes:
-      - shared_config:/shared:ro
-    # entrypoint подгружает .env из общего volume перед запуском сервера
-    entrypoint: ["sh", "-c", "export $(grep -v '^#' /shared/.env | xargs) && ./server"]
-    environment:
-      SERVER_PORT: "8080"
-      DB_HOST: postgres
-      DB_PORT: "5432"
-      DB_USER: imei_user
-      DB_PASSWORD: imei_password
-      DB_NAME: imei_blockchain
-      RPC_URL: http://anvil:8545
-    ports:
-      - "8080:8080"
-    networks:
-      - imei_net
+CONTRACT_ADDRESS=$(echo "$DEPLOY_OUTPUT" | grep "Deployed to:" | awk '{print $3}')
 
-volumes:
-  pgdata:
-  shared_config:
+if [ -z "$CONTRACT_ADDRESS" ]; then
+  echo "ОШИБКА: не удалось извлечь адрес контракта"
+  exit 1
+fi
 
-networks:
-  imei_net:
-    driver: bridge
+echo "Контракт задеплоен: $CONTRACT_ADDRESS"
+
+mkdir -p /shared
+chmod 777 /shared
+
+cat > /shared/.env << ENVEOF
+CONTRACT_ADDRESS=$CONTRACT_ADDRESS
+OPERATOR_PRIVATE_KEY=$PRIVATE_KEY
+ENVEOF
+
+echo "Готово. Конфиг записан в /shared/.env"

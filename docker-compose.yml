@@ -1,5 +1,3 @@
-version: "3.9"
-
 services:
 
   anvil:
@@ -12,6 +10,7 @@ services:
       - imei_net
 
   deploy-contracts:
+    user: root
     build:
       context: .
       dockerfile: deploy/Dockerfile
@@ -22,7 +21,6 @@ services:
       - shared_config:/shared
     networks:
       - imei_net
-    # one-shot: контейнер завершается после успешного деплоя
 
   postgres:
     image: postgres:16-alpine
@@ -37,7 +35,7 @@ services:
       - pgdata:/var/lib/postgresql/data
       - ./backend/migrations:/docker-entrypoint-initdb.d
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U imei_user"]
+      test: ["CMD-SHELL", "pg_isready -U imei_user -d imei_blockchain"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -47,6 +45,7 @@ services:
   backend:
     build:
       context: ./backend
+      dockerfile: Dockerfile
     container_name: imei_backend
     depends_on:
       postgres:
@@ -55,7 +54,6 @@ services:
         condition: service_completed_successfully
     volumes:
       - shared_config:/shared:ro
-    # entrypoint подгружает .env из общего volume перед запуском сервера
     entrypoint: ["sh", "-c", "export $(grep -v '^#' /shared/.env | xargs) && ./server"]
     environment:
       SERVER_PORT: "8080"
